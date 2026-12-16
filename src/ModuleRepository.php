@@ -175,8 +175,12 @@ class ModuleRepository
         $existing = $this->store->get($package);
 
         if ($existing === null) {
+            $isLibrary = $normalizedCapabilities !== null
+                && $normalizedCapabilities['kind'] === ModuleCapabilities::KIND_LIBRARY;
+
+            // Deny-list and library modules default to enabled (ports always available).
             $entry = [
-                'enabled' => $this->isDenied($package),
+                'enabled' => $this->isDenied($package) || $isLibrary,
                 'version' => $version,
             ];
 
@@ -196,6 +200,18 @@ class ModuleRepository
             && ! ModuleCapabilities::equals($existing['capabilities'] ?? null, $normalizedCapabilities);
 
         if (! $versionChanged && ! $capabilitiesChanged) {
+            // Heal: library modules must stay enabled even if registered before kind existed.
+            if (
+                $normalizedCapabilities !== null
+                && $normalizedCapabilities['kind'] === ModuleCapabilities::KIND_LIBRARY
+                && $existing['enabled'] !== true
+            ) {
+                $existing['capabilities'] = $normalizedCapabilities;
+                $existing['enabled'] = true;
+                $this->store->put($package, $existing);
+                $this->discovery->sync();
+            }
+
             return;
         }
 
@@ -206,6 +222,10 @@ class ModuleRepository
 
             if ($normalizedCapabilities !== null) {
                 $existing['capabilities'] = $normalizedCapabilities;
+
+                if ($normalizedCapabilities['kind'] === ModuleCapabilities::KIND_LIBRARY) {
+                    $existing['enabled'] = true;
+                }
             }
 
             $this->store->put($package, $existing);
@@ -230,7 +250,13 @@ class ModuleRepository
         }
 
         $existing['capabilities'] = $normalizedCapabilities;
+
+        if ($normalizedCapabilities['kind'] === ModuleCapabilities::KIND_LIBRARY) {
+            $existing['enabled'] = true;
+        }
+
         $this->store->put($package, $existing);
+        $this->discovery->sync();
     }
 
     /**
@@ -402,6 +428,9 @@ class ModuleRepository
             return;
         }
 
+        // Promote Composer-required library modules (ports/tokens) before the enable gate.
+        $this->ensureComposerLibraryDependenciesReady($package);
+
         $this->dependencies->assertCanEnable($package);
         $this->lifecycle->activating($package);
         $this->migrator->migrate($package);
@@ -458,7 +487,7 @@ class ModuleRepository
     }
 
     /**
-     * Disable a tracked package. Denied packages cannot be disabled.
+     * Disable a tracked package. Denied and library packages cannot be disabled.
      *
      * Non-destructive: leaves DB tables and module storage intact.
      * Order: deactivating → state → discovery sync → deactivated.
@@ -472,6 +501,12 @@ class ModuleRepository
         if ($this->isDenied($package)) {
             throw new \InvalidArgumentException(
                 "Package [{$package}] is on the Modulus discovery deny list and cannot be disabled."
+            );
+        }
+
+        if ($this->isLibraryPackage($package)) {
+            throw new \InvalidArgumentException(
+                "Package [{$package}] is a library module and cannot be disabled."
             );
         }
 
@@ -503,6 +538,12 @@ class ModuleRepository
         if ($this->isDenied($package)) {
             throw new \InvalidArgumentException(
                 "Package [{$package}] is on the Modulus discovery deny list and cannot be forgotten."
+            );
+        }
+
+        if ($this->isLibraryPackage($package)) {
+            throw new \InvalidArgumentException(
+                "Package [{$package}] is a library module and cannot be forgotten while installed."
             );
         }
 
@@ -545,6 +586,28 @@ class ModuleRepository
         return in_array($package, $this->deny, true);
     }
 
+    /**
+     * Whether a tracked package is a library module (ports/tokens).
+     *
+     * Libraries stay enabled and discoverable like deny-list packages (e.g. Modulus core).
+     */
+    public function isLibraryPackage(string $package): bool
+    {
+        $entry = $this->store->get($package);
+
+        if ($entry !== null && ($entry['capabilities']['kind'] ?? null) === ModuleCapabilities::KIND_LIBRARY) {
+            return true;
+        }
+
+        $located = $this->capabilityLocator->locate($package);
+
+        if ($located === null) {
+            return false;
+        }
+
+        return ModuleCapabilities::normalize($located)['kind'] === ModuleCapabilities::KIND_LIBRARY;
+    }
+
     /** Dispatch {@see ModuleRegistered} for the package's current state. */
     protected function dispatchRegistered(string $package): void
     {
@@ -580,6 +643,45 @@ class ModuleRepository
             $items,
             $this->store->get($package)['version'] ?? null,
         ));
+    }
+
+    /**
+     * Register + enable Composer-required library modules so feature enable is not blocked
+     * by stale disabled state (e.g. contracts registered before kind: library).
+     */
+    protected function ensureComposerLibraryDependenciesReady(string $package): void
+    {
+        foreach ($this->installedPackages->composerRequires($package) as $dependency) {
+            if (! $this->installedPackages->isInstalled($dependency)) {
+                continue;
+            }
+
+            if (! $this->looksLikeModulusModule($dependency)) {
+                continue;
+            }
+
+            $capabilities = $this->capabilityLocator->locate($dependency);
+
+            if ($capabilities === null) {
+                continue;
+            }
+
+            $normalized = ModuleCapabilities::normalize($capabilities);
+
+            if ($normalized['kind'] !== ModuleCapabilities::KIND_LIBRARY) {
+                continue;
+            }
+
+            $this->register(
+                $dependency,
+                $this->installedPackages->version($dependency),
+                $capabilities,
+            );
+
+            if (! $this->store->isEnabled($dependency)) {
+                $this->store->setEnabled($dependency, true);
+            }
+        }
     }
 
     /** Whether a package is tracked, denied, or ships a {@see ModuleServiceProvider}. */
