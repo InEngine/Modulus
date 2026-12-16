@@ -6,6 +6,8 @@
 
 use Illuminate\Database\Migrations\Migrator;
 use Illuminate\Filesystem\Filesystem;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use InEngine\Modulus\Contracts\InstalledPackageLocator;
 use InEngine\Modulus\Migration\PathModuleMigrator;
 
@@ -18,6 +20,7 @@ it('runs the migrator when the package migrations directory exists', function ()
     $locator->shouldReceive('installPath')->with('inengine/alert')->andReturn($root);
 
     $migrator = Mockery::mock(Migrator::class);
+    $migrator->shouldReceive('repositoryExists')->andReturn(true);
     $migrator->shouldReceive('run')->once()->with([$migrations]);
 
     try {
@@ -63,6 +66,7 @@ it('honors a custom relative migrations path from config', function () {
     $locator->shouldReceive('installPath')->with('inengine/alert')->andReturn($root);
 
     $migrator = Mockery::mock(Migrator::class);
+    $migrator->shouldReceive('repositoryExists')->andReturn(true);
     $migrator->shouldReceive('run')->once()->with([$custom]);
     app()->instance('migrator', $migrator);
 
@@ -73,5 +77,35 @@ it('honors a custom relative migrations path from config', function () {
     } finally {
         rmdir($custom);
         rmdir($root);
+    }
+});
+
+it('creates the migrations table on an empty database', function () {
+    $root = sys_get_temp_dir().'/modulus-migrator-'.bin2hex(random_bytes(4));
+    File::ensureDirectoryExists($root.'/database/migrations');
+    File::put($root.'/database/migrations/2026_01_01_000000_create_fresh_things_table.php', <<<'PHP'
+        <?php
+        use Illuminate\Database\Migrations\Migration;
+        use Illuminate\Database\Schema\Blueprint;
+        use Illuminate\Support\Facades\Schema;
+        return new class extends Migration {
+            public function up(): void { Schema::create('fresh_things', fn (Blueprint $table) => $table->id()); }
+        };
+        PHP);
+    config()->set('database.connections.fresh', ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '']);
+    config()->set('database.default', 'fresh');
+    $packages = Mockery::mock(InstalledPackageLocator::class);
+    $packages->shouldReceive('installPath')->andReturn($root);
+
+    try {
+        expect(Schema::hasTable('migrations'))->toBeFalse();
+        $migrator = new PathModuleMigrator($packages, fn () => app('migrator'));
+        $migrator->migrate('acme/fresh');
+        $migrator->migrate('acme/fresh');
+
+        expect(Schema::hasTable('fresh_things'))->toBeTrue()
+            ->and(DB::table('migrations')->count())->toBe(1);
+    } finally {
+        File::deleteDirectory($root);
     }
 });

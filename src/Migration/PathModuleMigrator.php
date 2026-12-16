@@ -69,7 +69,12 @@ final class PathModuleMigrator implements ModuleMigrator
         }
 
         // Pending-only: safe to call on every enable / upgrade.
-        $this->resolveMigrator()->run([$path]);
+        $migrator = $this->resolveMigrator();
+        // A fresh host may enable modules before its first `migrate`.
+        if (! $migrator->repositoryExists()) {
+            $migrator->getRepository()->createRepository();
+        }
+        $migrator->run([$path]);
     }
 
     /** Return the Migrator, invoking the lazy closure when one was supplied. */
