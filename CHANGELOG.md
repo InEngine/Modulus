@@ -6,6 +6,9 @@ All notable changes to `Modulus` will be documented in this file.
 
 ### Added
 
+* `modulus:outdated` and `modulus:doctor` no longer offer an older version as an update, or `[none matched]` for a branch
+* `modulus:doctor` warns about modules whose migrations end in `.php.stub`: enabling does not run them, so such a module was on without its tables
+* The suggested constraint for a branch such as `dev-main` is the branch itself, no longer the invalid `~dev-main`
 - AI hooks for modules: `modulusBoostTools()` adds MCP tools to Laravel Boost, `modulusAppTools()` offers read-only looks at the running site through `inengine/ai-connector`. Neither needs `laravel/mcp`
 - Boost tool `inengine-modules`: all modules with what they do, and the guideline and skills of each. Boost itself only reads packages that the host requires directly
 - `ModuleExtensionGate` for companion macros / `resolveRelationUsing` (tokens, packages, configKeys + `whenReady()`)

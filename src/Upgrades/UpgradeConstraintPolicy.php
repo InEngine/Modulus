@@ -47,6 +47,11 @@ final class UpgradeConstraintPolicy
     {
         $normalized = ltrim($version, 'v');
 
+        // A branch has no patch level: "~dev-main" is not a constraint Composer accepts.
+        if (str_starts_with($normalized, 'dev-') || str_ends_with($normalized, '-dev')) {
+            return $normalized;
+        }
+
         return match ($this->policy) {
             self::MINOR => '^'.$normalized,
             self::MAJOR => '*',
