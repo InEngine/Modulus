@@ -18,6 +18,7 @@ All notable changes to `Modulus` will be documented in this file.
 
 ### Fixed
 
+- After an update of enabled modules the first command or request stopped with "Class migrator does not exist", and the migrations of the new version were then never run. A new version is applied once the app has started, and counts as applied only when its migrations went through. **Check a host that was updated before:** `php artisan migrate --path=vendor/<package>/database/migrations` runs what is missing
 - Enabling or discovering modules works on an empty database: the `migrations` table is created when it is missing (#15)
 
 ## 0.1.0-beta.2 - 2026-11-20

@@ -3,6 +3,7 @@
 namespace InEngine\Modulus;
 
 use Composer\InstalledVersions;
+use Illuminate\Foundation\Application;
 use InEngine\Modulus\Ai\ModuleTools;
 use InEngine\Modulus\Capabilities\ModuleCapabilities;
 use InEngine\Modulus\Contracts\ModuleLifecycle;
@@ -278,11 +279,23 @@ abstract class ModuleServiceProvider extends PackageServiceProvider implements M
             return;
         }
 
-        $this->modulusRepository()->register(
-            $this->modulusPackageName(),
-            $this->modulusPackageVersion(),
-            $this->modulusCapabilities(),
-        );
+        $register = function (): void {
+            $this->modulusRepository()->register(
+                $this->modulusPackageName(),
+                $this->modulusPackageVersion(),
+                $this->modulusCapabilities(),
+            );
+        };
+
+        // A new version migrates, and that needs services which Laravel offers only once all providers are registered.
+        if ($this->app instanceof Application && ! $this->app->isBooted()
+            && $this->modulusRepository()->isUpgrade($this->modulusPackageName(), $this->modulusPackageVersion())) {
+            $this->app->booted($register);
+
+            return;
+        }
+
+        $register();
     }
 
     /** Resolve the {@see ModuleRepository} from the container. */

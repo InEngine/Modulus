@@ -30,6 +30,7 @@ Prefer `InEngine\Modulus\Facades\Modulus` / `ModuleRepository` over touching the
 - An InEngine module knows no system: no names, words, roles, brands or `App\` classes of one. It offers config, contracts, events and hooks (`addFigure()`, `callAfterResolving()`, …) instead.
 - What one system needs from a module goes into an **integrator module** of that system (`{system}/{topic}`, such as `shop/shop-calendars`), never into the InEngine module and not into `app/`.
 - An integrator module requires the InEngine module, registers with its hooks, and brings the views, menu items and words of the system. It is switched on like any other module.
+- Its repository is private by default and belongs to the GitHub organization of the system, when there is one.
 - Security rules that must always hold, such as who may sign in, stay in the system itself: a module can be switched off.
 - Two InEngine modules meet through contracts and events. If a module needs a change for one system, add a general option and set it in that system.
 - Every InEngine module has `tests/AgnosticTest.php`. Every system tests that the modules it uses do not name it.

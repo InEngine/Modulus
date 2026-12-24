@@ -30,6 +30,7 @@ use InEngine\Modulus\Exceptions\ModuleHasDependentsException;
 use InEngine\Modulus\Exceptions\ModuleSeederMissingException;
 use InEngine\Modulus\Exceptions\SeedingConfirmationRequiredException;
 use InEngine\Modulus\Exceptions\UnmetModuleDependencyException;
+use Throwable;
 
 /**
  * Orchestrates module registration, lifecycle, publish, migrations, seed, and toggles.
@@ -231,9 +232,16 @@ class ModuleRepository
             $this->store->put($package, $existing);
 
             if ($wasEnabled) {
-                $this->lifecycle->upgrading($package);
-                $this->migrator->migrate($package);
-                $this->lifecycle->upgraded($package);
+                try {
+                    $this->lifecycle->upgrading($package);
+                    $this->migrator->migrate($package);
+                    $this->lifecycle->upgraded($package);
+                } catch (Throwable $e) {
+                    // Otherwise the new version counts as applied, and its migrations never run.
+                    $this->store->put($package, ['version' => $previousVersion] + $existing);
+
+                    throw $e;
+                }
                 $this->discovery->sync();
                 $this->events->dispatch(new ModuleUpgraded(
                     $this->stateData($package),
@@ -257,6 +265,16 @@ class ModuleRepository
 
         $this->store->put($package, $existing);
         $this->discovery->sync();
+    }
+
+    /**
+     * Whether {@see register()} with this version would upgrade an enabled module.
+     */
+    public function isUpgrade(string $package, ?string $version): bool
+    {
+        $existing = $this->store->get($package);
+
+        return $version !== null && $existing !== null && $existing['enabled'] === true && $existing['version'] !== $version;
     }
 
     /**
