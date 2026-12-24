@@ -68,3 +68,11 @@ Prefer `InEngine\Modulus\Facades\Modulus` / `ModuleRepository` over touching the
 - Pest + PHPStan + Pint; PHP `^8.5`, Laravel 12/13 contracts.
 - Prefer PHPDoc over inline comments.
 - Canonical plan: InEngine Documentation `Plan and Design.md`.
+
+### AI hooks
+
+- Ask the Boost tool `inengine-modules` (with `package`) for the guideline and skills of any module before you change code that uses it.
+- `modulusBoostTools()` on a module's provider returns MCP tool classes for developers; they appear in Laravel Boost. Inject what a tool needs in its constructor: Boost calls `handle()` with the request only.
+- `modulusAppTools()` returns read-only tools for the running site: `['people' => [PeopleTool::class, 'Numbers of people by role']]`. `inengine/ai-connector` offers them to assistants with a key. Give numbers, not names, and never secrets.
+- Both hold class names only. Do not require `laravel/mcp` for them: the class is loaded only where it is used.
+- Every module ships `resources/boost/guidelines/core.blade.php` and `resources/boost/skills/{module}/SKILL.md` about itself.

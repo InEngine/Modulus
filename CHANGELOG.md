@@ -6,6 +6,8 @@ All notable changes to `Modulus` will be documented in this file.
 
 ### Added
 
+- AI hooks for modules: `modulusBoostTools()` adds MCP tools to Laravel Boost, `modulusAppTools()` offers read-only looks at the running site through `inengine/ai-connector`. Neither needs `laravel/mcp`
+- Boost tool `inengine-modules`: all modules with what they do, and the guideline and skills of each. Boost itself only reads packages that the host requires directly
 - `ModuleExtensionGate` for companion macros / `resolveRelationUsing` (tokens, packages, configKeys + `whenReady()`)
 - Library module kind (`kind: library`): default-enabled on register; dependency guard treats installed libraries as satisfied; `enable()` promotes Composer-required libraries; re-register heals stale disabled library state; cannot disable/forget; stay in package discovery like Modulus core (deny list)
 - Step 14 Capability Registry (in-core): persist descriptor metadata on state; `CapabilityRegistry` query API; `modulus:capabilities` Artisan; `ModuleCapabilityLocator` for disabled modules

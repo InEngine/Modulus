@@ -3,6 +3,7 @@
 namespace InEngine\Modulus;
 
 use Composer\InstalledVersions;
+use InEngine\Modulus\Ai\ModuleTools;
 use InEngine\Modulus\Capabilities\ModuleCapabilities;
 use InEngine\Modulus\Contracts\ModuleLifecycle;
 use InEngine\Modulus\Contracts\ModuleSeeder;
@@ -121,8 +122,43 @@ abstract class ModuleServiceProvider extends PackageServiceProvider implements M
         if (! $this->shouldBootModule()) {
             return $this;
         }
+        $this->registerAiTools();
 
         return parent::boot();
+    }
+
+    /**
+     * MCP tools for the assistant of a developer, added to Laravel Boost while this module is enabled.
+     *
+     * @return list<class-string> Classes that extend Laravel\Mcp\Server\Tool
+     */
+    public function modulusBoostTools(): array
+    {
+        return [];
+    }
+
+    /**
+     * Read-only looks at the running site, for an assistant with a key of `inengine/ai-connector`.
+     *
+     * Every one is a choice of its own when a key is made. Answer with numbers rather than with names of people,
+     * and never with secrets.
+     *
+     * @return array<string, array{class-string, string}> Name of the tool => its class, and words for the person who allows it
+     */
+    public function modulusAppTools(): array
+    {
+        return [];
+    }
+
+    /** Only class names: neither Boost nor laravel/mcp has to be installed. */
+    protected function registerAiTools(): void
+    {
+        if (! $this->app->bound(ModuleTools::class)) {
+            return;
+        }
+        $tools = $this->app->make(ModuleTools::class);
+        $tools->addDevelopment($this->modulusBoostTools());
+        $tools->addApp($this->modulusPackageName(), $this->modulusAppTools());
     }
 
     /**
