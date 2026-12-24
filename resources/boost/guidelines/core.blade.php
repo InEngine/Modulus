@@ -25,6 +25,15 @@ Prefer `InEngine\Modulus\Facades\Modulus` / `ModuleRepository` over touching the
 - Migrations on enable/upgrade; disable/forget/uninstall are non-destructive (no schema wipe).
 - Migrations must guard `Schema::hasTable` for re-enable after non-destructive uninstall.
 
+### Agnostic modules, integrator modules
+
+- An InEngine module knows no system: no names, words, roles, brands or `App\` classes of one. It offers config, contracts, events and hooks (`addFigure()`, `callAfterResolving()`, …) instead.
+- What one system needs from a module goes into an **integrator module** of that system (`{system}/{topic}`, such as `shop/shop-calendars`), never into the InEngine module and not into `app/`.
+- An integrator module requires the InEngine module, registers with its hooks, and brings the views, menu items and words of the system. It is switched on like any other module.
+- Security rules that must always hold, such as who may sign in, stay in the system itself: a module can be switched off.
+- Two InEngine modules meet through contracts and events. If a module needs a change for one system, add a general option and set it in that system.
+- Every InEngine module has `tests/AgnosticTest.php`. Every system tests that the modules it uses do not name it.
+
 ### Dependencies (Step 7)
 
 - Hard graph = package `composer.json` `require` (skip php/ext/composer-* platform keys).
