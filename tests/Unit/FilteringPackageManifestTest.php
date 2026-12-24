@@ -5,8 +5,11 @@
  */
 
 use Illuminate\Filesystem\Filesystem;
+use Illuminate\Foundation\Application;
 use InEngine\Modulus\Discovery\FilteringPackageManifest;
+use InEngine\Modulus\ModuleServiceProvider;
 use InEngine\Modulus\State\FileModulusStateStore;
+use Spatie\LaravelPackageTools\Package;
 
 /**
  * Write a temp `packages.php` (and optional `modules.json`) and build a {@see FilteringPackageManifest}.
@@ -205,6 +208,51 @@ it('also filters aliases for disabled tracked packages', function () {
 
     try {
         expect($manifest->aliases())->toBe([]);
+    } finally {
+        filteringManifestCleanup($directory);
+    }
+});
+
+it('keeps a module off that was installed but never switched on, but not a library', function () {
+    $feature = new class(new Application) extends ModuleServiceProvider
+    {
+        public function configurePackage(Package $package): void
+        {
+            $package->name('feature');
+        }
+
+        protected function modulusPackageName(): string
+        {
+            return 'acme/feature';
+        }
+    };
+    $library = new class(new Application) extends ModuleServiceProvider
+    {
+        public function configurePackage(Package $package): void
+        {
+            $package->name('library');
+        }
+
+        protected function modulusPackageName(): string
+        {
+            return 'acme/library';
+        }
+
+        public function modulusCapabilities(): array
+        {
+            return ['kind' => 'library'];
+        }
+    };
+    [$directory, , , $store, $manifest] = filteringManifestFixture([]);
+    file_put_contents($directory.'/packages.php', '<?php return [];');
+
+    try {
+        expect($manifest->shouldOmit('acme/feature', [$feature::class]))->toBeTrue()
+            ->and($manifest->shouldOmit('acme/library', [$library::class]))->toBeFalse()
+            ->and($manifest->shouldOmit('acme/gone', ['Acme\Missing\Provider']))->toBeFalse();
+
+        $store->put('acme/feature', ['enabled' => true, 'version' => '1.0.0']);
+        expect($manifest->shouldOmit('acme/feature', [$feature::class]))->toBeFalse();
     } finally {
         filteringManifestCleanup($directory);
     }

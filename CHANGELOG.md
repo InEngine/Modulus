@@ -6,6 +6,7 @@ All notable changes to `Modulus` will be documented in this file.
 
 ### Added
 
+* An installed module that was never switched on no longer starts. Before, it ran until the first `modulus:discover`, and could stop the app when it missed a package. **Upgrade:** a module that only ran because of this has to be enabled with `modulus:enable`
 * `modulus:outdated` and `modulus:doctor` no longer offer an older version as an update, or `[none matched]` for a branch
 * `modulus:doctor` warns about modules whose migrations end in `.php.stub`: enabling does not run them, so such a module was on without its tables
 * The suggested constraint for a branch such as `dev-main` is the branch itself, no longer the invalid `~dev-main`
