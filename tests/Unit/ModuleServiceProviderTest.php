@@ -4,6 +4,8 @@
  * Unit coverage for {@see ModuleServiceProvider} registration handshake with Modulus.
  */
 
+use Illuminate\Config\Repository;
+use Illuminate\Foundation\Application;
 use InEngine\Modulus\Capabilities\ModuleCapabilities;
 use InEngine\Modulus\Contracts\InstalledPackageLocator;
 use InEngine\Modulus\Contracts\ModuleLifecycleRunner;
@@ -204,4 +206,36 @@ it('does not register with Modulus when the runtime is absent', function () {
     } finally {
         cleanupModulusStatePath($path);
     }
+});
+
+it('applies a new version once the app has started, not while providers are registered', function () {
+    $app = new Application(sys_get_temp_dir());
+    $repository = Mockery::mock(ModuleRepository::class);
+    $app->instance(ModuleRepository::class, $repository);
+    $app->instance('config', new Repository);
+    $provider = new class($app) extends ModuleServiceProvider
+    {
+        public function configurePackage(Package $package): void
+        {
+            $package->name('alert');
+        }
+
+        protected function modulusPackageName(): string
+        {
+            return 'inengine/alert';
+        }
+
+        protected function modulusPackageVersion(): ?string
+        {
+            return '1.1.0';
+        }
+    };
+    $repository->shouldReceive('isUpgrade')->with('inengine/alert', '1.1.0')->andReturnTrue();
+    $repository->shouldNotReceive('register');
+    $provider->packageRegistered();
+
+    $repository = Mockery::mock(ModuleRepository::class);
+    $repository->shouldReceive('register')->once()->with('inengine/alert', '1.1.0', Mockery::any());
+    $app->instance(ModuleRepository::class, $repository);
+    $app->boot();
 });

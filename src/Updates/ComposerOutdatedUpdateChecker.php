@@ -55,6 +55,10 @@ final class ComposerOutdatedUpdateChecker implements ModuleUpdateChecker
 
             $installed = ltrim($installed, 'v');
             $latest = ltrim($latest, 'v');
+            if (! $this->isNewer($latest, $installed)) {
+                continue;
+            }
+
             $constraint = $this->installedPackages->rootConstraint($name);
             $bump = $this->bumps->classify($installed, $latest);
             $within = $constraint !== null && $this->satisfies($latest, $constraint);
@@ -120,6 +124,18 @@ final class ComposerOutdatedUpdateChecker implements ModuleUpdateChecker
         }
 
         return $rows;
+    }
+
+    /**
+     * Composer also lists packages with an older release than the local copy, and "[none matched]" for a branch.
+     */
+    protected function isNewer(string $latest, string $installed): bool
+    {
+        if (preg_match('/^\d+(\.\d+)*/', $latest) !== 1) {
+            return false;
+        }
+
+        return preg_match('/^\d+(\.\d+)*/', $installed) !== 1 || version_compare($latest, $installed, '>');
     }
 
     /** Whether $version satisfies the Composer $constraint; invalid constraints yield false. */

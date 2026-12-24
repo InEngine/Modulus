@@ -2,9 +2,12 @@
 
 namespace InEngine\Modulus\Discovery;
 
+use Illuminate\Container\Container;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Foundation\PackageManifest;
+use InEngine\Modulus\Capabilities\ModuleCapabilities;
 use InEngine\Modulus\Contracts\ModulusStateStore;
+use InEngine\Modulus\ModuleServiceProvider;
 
 /**
  * PackageManifest decorator that omits disabled Modulus-tracked packages.
@@ -70,11 +73,12 @@ class FilteringPackageManifest extends PackageManifest
                 continue;
             }
 
-            if ($this->shouldOmit($package)) {
+            $configuration = is_array($configuration) ? $configuration : [];
+            if ($this->shouldOmit($package, array_values(array_filter((array) ($configuration['providers'] ?? []), is_string(...))))) {
                 continue;
             }
 
-            $filtered[$package] = is_array($configuration) ? $configuration : [];
+            $filtered[$package] = $configuration;
         }
 
         return $filtered;
@@ -82,8 +86,10 @@ class FilteringPackageManifest extends PackageManifest
 
     /**
      * Whether a Composer package should be excluded from auto-discovery.
+     *
+     * @param  list<string>  $providers  Its providers: they tell a module that Modulus does not know yet from other packages.
      */
-    public function shouldOmit(string $package): bool
+    public function shouldOmit(string $package, array $providers = []): bool
     {
         if (in_array($package, $this->deny, true)) {
             return false;
@@ -91,9 +97,9 @@ class FilteringPackageManifest extends PackageManifest
 
         $entry = $this->stateStore->get($package);
 
-        // Untracked packages always pass through until discover registers them.
+        // Install ≠ enable, also before the first discover. Libraries and other packages pass.
         if ($entry === null) {
-            return false;
+            return $this->isFeatureModule($providers);
         }
 
         // Library modules (ports/tokens) stay discoverable like deny-list packages.
@@ -103,5 +109,21 @@ class FilteringPackageManifest extends PackageManifest
 
         // Both scopes omit only packages present in state with enabled=false.
         return ! $this->stateStore->isEnabled($package);
+    }
+
+    /** @param  list<string>  $providers */
+    protected function isFeatureModule(array $providers): bool
+    {
+        foreach ($providers as $class) {
+            if (! class_exists($class) || ! is_subclass_of($class, ModuleServiceProvider::class)) {
+                continue;
+            }
+
+            $provider = new $class(Container::getInstance());
+
+            return ModuleCapabilities::normalize($provider->modulusCapabilities())['kind'] !== ModuleCapabilities::KIND_LIBRARY;
+        }
+
+        return false;
     }
 }

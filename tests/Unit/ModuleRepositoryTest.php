@@ -955,3 +955,24 @@ it('does not re-dispatch ModuleEnabled when enabling an already-enabled package'
         moduleRepositoryCleanup($directory, $path);
     }
 });
+
+it('counts a new version as applied only when its migrations went through', function () {
+    [$directory, $path, $repo, , , $migrator] = moduleRepositoryFixture();
+
+    try {
+        $repo->register('inengine/alert', '1.0.0');
+        $repo->enable('inengine/alert');
+        $migrator->shouldReceive('migrate')->once()->with('inengine/alert')->andThrow(new RuntimeException('no database'));
+
+        expect($repo->isUpgrade('inengine/alert', '1.1.0'))->toBeTrue()
+            ->and(fn () => $repo->register('inengine/alert', '1.1.0'))->toThrow(RuntimeException::class, 'no database')
+            ->and($repo->get('inengine/alert')['version'])->toBe('1.0.0')
+            ->and($repo->get('inengine/alert')['enabled'])->toBeTrue();
+
+        $migrator->shouldReceive('migrate')->once()->with('inengine/alert');
+        $repo->register('inengine/alert', '1.1.0');
+        expect($repo->get('inengine/alert')['version'])->toBe('1.1.0')->and($repo->isUpgrade('inengine/alert', '1.1.0'))->toBeFalse();
+    } finally {
+        moduleRepositoryCleanup($directory, $path);
+    }
+});

@@ -111,6 +111,18 @@ final class ModulusDoctor
                     );
                 }
 
+                $stubs = $this->migrationStubsOf($package);
+
+                if ($stubs !== []) {
+                    $findings[] = new DoctorFinding(
+                        code: 'migration_stubs',
+                        severity: DoctorFinding::SEVERITY_WARNING,
+                        message: "Module [{$package}] has migrations that enabling does not run: ".implode(', ', $stubs).'.',
+                        package: $package,
+                        suggestions: ['In the module: rename them from .php.stub to .php.', 'In the host: publish the migrations of the module and run migrate.'],
+                    );
+                }
+
                 $attention = $this->manualAttentionFor($package);
 
                 if ($attention !== []) {
@@ -137,6 +149,20 @@ final class ModulusDoctor
             phpVersion: PHP_VERSION,
             defaultConstraintPolicy: $this->constraintPolicy->policy(),
         );
+    }
+
+    /**
+     * Modulus runs `*.php` files. A stub is only good for publishing, so the module would be on without its tables.
+     *
+     * @return list<string>
+     */
+    protected function migrationStubsOf(string $package): array
+    {
+        $root = $this->installedPackages->installPath($package);
+
+        return $root === null || $root === ''
+            ? []
+            : array_map(basename(...), glob($root.'/database/migrations/*.php.stub') ?: []);
     }
 
     /** Convert an available update into an `update_available` finding (info for patches, warning otherwise). */

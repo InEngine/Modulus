@@ -7,6 +7,9 @@ parameters:
         - src
         - config
         - database
+    # Extends a class of laravel/mcp, which is not installed here. Hosts with Laravel Boost have it.
+    excludePaths:
+        - src/Ai/Boost
     tmpDir: build/phpstan
     checkOctaneCompatibility: true
     checkModelProperties: true
