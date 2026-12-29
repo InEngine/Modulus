@@ -452,11 +452,193 @@ class ModuleRepository
         $this->dependencies->assertCanEnable($package);
         $this->lifecycle->activating($package);
         $this->migrator->migrate($package);
-        $this->register($package);
+        // With its version: otherwise the next look at it takes the version for a new one, and migrates again.
+        $this->register($package, $this->installedPackages->version($package));
         $this->store->setEnabled($package, true);
         $this->discovery->sync();
         $this->lifecycle->activated($package);
         $this->events->dispatch(new ModuleEnabled($this->stateData($package)));
+    }
+
+    /**
+     * Enable packages together with the modules they need, each after its own needs.
+     *
+     * Composer `require` gives the order; packages that do not need each other keep the order given.
+     * Nothing changes when a package is missing anywhere in the graph. Listed packages that are
+     * enabled already only run their pending migrations, as with {@see enable()}.
+     *
+     * @param  list<string>  $packages
+     * @return list<string> What was disabled before, in the order it was enabled
+     *
+     * @throws MissingModuleException
+     * @throws UnmetModuleDependencyException
+     */
+    public function enableAll(array $packages): array
+    {
+        $order = $this->enableOrder($packages);
+
+        foreach ($order as $package) {
+            $this->assertPackageIsInstalled($package, wasEnabled: true);
+            $missing = array_values(array_filter(
+                $this->installedPackages->composerRequires($package),
+                fn (string $dependency): bool => ! $this->installedPackages->isInstalled($dependency),
+            ));
+
+            if ($missing !== []) {
+                throw new UnmetModuleDependencyException($package, $missing);
+            }
+        }
+
+        $enabled = [];
+
+        foreach ($order as $package) {
+            $wasEnabled = $this->isEnabled($package);
+
+            if ($wasEnabled && ! in_array($package, $packages, true)) {
+                continue;
+            }
+
+            $this->enable($package);
+
+            if (! $wasEnabled) {
+                $enabled[] = $package;
+            }
+        }
+
+        return $enabled;
+    }
+
+    /**
+     * The packages and every module they need, dependencies first. Denied and library modules are
+     * left out unless listed: they are always on.
+     *
+     * @param  list<string>  $packages
+     * @return list<string>
+     */
+    public function enableOrder(array $packages): array
+    {
+        $order = [];
+        $seen = [];
+        $visit = function (string $package) use (&$visit, &$order, &$seen): void {
+            if (isset($seen[$package])) {
+                return;
+            }
+
+            $seen[$package] = true;
+
+            foreach ($this->installedPackages->composerRequires($package) as $dependency) {
+                if (! $this->isDenied($dependency) && $this->looksLikeModulusModule($dependency) && ! $this->isLibraryPackage($dependency)) {
+                    $visit($dependency);
+                }
+            }
+
+            $order[] = $package;
+        };
+
+        foreach ($packages as $package) {
+            $visit($package);
+        }
+
+        return $order;
+    }
+
+    /**
+     * Enable what the host wants and Modulus has never seen, such as modules a Composer update brought.
+     *
+     * A module that somebody disabled stays disabled, and so does a new one that needs it. When enabling
+     * fails, the module stays unseen, so that the next run tries it again.
+     *
+     * @param  list<string>  $wanted
+     * @return array{enabled: list<string>, waiting: array<string, list<string>>} Waiting: new packages, with the disabled modules they need
+     */
+    public function enableNew(array $wanted): array
+    {
+        $new = $this->untracked($wanted);
+        $waiting = [];
+
+        foreach ($new as $package) {
+            $disabled = array_values(array_filter(
+                $this->enableOrder([$package]),
+                fn (string $needed): bool => $this->store->get($needed) !== null && ! $this->isEnabled($needed),
+            ));
+
+            if ($disabled !== []) {
+                $waiting[$package] = $disabled;
+            }
+        }
+
+        $enabled = $this->enableAll(array_values(array_diff($new, array_keys($waiting))));
+        $this->discover();
+
+        return ['enabled' => $enabled, 'waiting' => $waiting];
+    }
+
+    /**
+     * Installed packages among these that Modulus does not track yet.
+     *
+     * @param  list<string>  $packages
+     * @return list<string>
+     */
+    public function untracked(array $packages): array
+    {
+        return array_values(array_filter(
+            $packages,
+            fn (string $package): bool => $this->installedPackages->isInstalled($package) && $this->store->get($package) === null,
+        ));
+    }
+
+    /**
+     * The modules a module requires directly, and whether each is there. Denied packages (Modulus itself) are left
+     * out, and so are other packages, unless one is missing: that stops the module just the same.
+     *
+     * @return array<string, 'enabled'|'disabled'|'missing'>
+     */
+    public function requirements(string $package): array
+    {
+        $requirements = [];
+
+        foreach ($this->installedPackages->composerRequires($package) as $dependency) {
+            if (! $this->installedPackages->isInstalled($dependency)) {
+                $requirements[$dependency] = 'missing';
+            } elseif (! $this->isDenied($dependency) && $this->looksLikeModulusModule($dependency)) {
+                $requirements[$dependency] = $this->isEnabled($dependency) || $this->isLibraryPackage($dependency) ? 'enabled' : 'disabled';
+            }
+        }
+
+        return $requirements;
+    }
+
+    /**
+     * Packages a module works with but does not require (`peers` of its descriptor), that are not installed.
+     *
+     * @return list<string>
+     */
+    public function missingPeers(string $package): array
+    {
+        $peers = ModuleCapabilities::normalize((array) ($this->store->get($package)['capabilities'] ?? []))['peers'];
+
+        return array_values(array_filter(
+            array_diff($peers, $this->installedPackages->composerRequires($package)),
+            fn (string $peer): bool => str_contains($peer, '/') && ! $this->installedPackages->isInstalled($peer),
+        ));
+    }
+
+    /**
+     * Enabled modules that need another module, by the module they need. Those cannot be disabled first.
+     *
+     * @return array<string, list<string>>
+     */
+    public function dependents(): array
+    {
+        $dependents = [];
+
+        foreach (array_keys($this->enabled()) as $package) {
+            foreach ($this->installedPackages->composerRequires($package) as $dependency) {
+                $dependents[$dependency][] = $package;
+            }
+        }
+
+        return $dependents;
     }
 
     /**

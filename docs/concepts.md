@@ -17,6 +17,20 @@
 
 Default `modulus.discovery.scope` is `modules`. `inengine/modulus` itself is denylisted so it cannot be “disabled” out of the host.
 
+## Modules that come with Composer
+
+A host lists its modules in `modulus.enable`, in any order, and adds one line to its composer.json:
+
+```json
+"post-autoload-dump": [
+    "Illuminate\\Foundation\\ComposerScripts::postAutoloadDump",
+    "@php artisan package:discover --ansi",
+    "@php artisan modulus:sync --ansi"
+]
+```
+
+After every install or update, listed modules that are new are enabled, each after the ones it needs. What was disabled on this host stays disabled, and so does a new module that needs it. Without a migrated database the command does nothing and says so. Leave the line out where installing must not touch the database, and run `modulus:sync` as a step of the deployment.
+
 ## Data safety
 
 | Operation | Data / schema |
@@ -27,4 +41,4 @@ Default `modulus.discovery.scope` is `modules`. `inengine/modulus` itself is den
 
 ## Dependencies
 
-Composer `require` is the hard graph. Required Modulus modules must already be **enabled**. Plain packages need only be **installed** (normal Laravel discovery). Disable/forget is blocked while enabled dependents still require the package.
+Composer `require` is the hard graph. `modulus:enable` and `Modulus::enableAll()` enable required Modulus modules first, in the order of that graph; `Modulus::enable()` refuses while one is disabled. So a module that needs another one says so in its own composer.json, and nowhere else. Plain packages need only be **installed** (normal Laravel discovery). Disable/forget is blocked while enabled dependents still require the package.

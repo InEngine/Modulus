@@ -6,7 +6,8 @@ All operator capabilities are available on the CLI (UI must share the same API).
 |---------|---------|
 | `modulus:list` | List tracked modules and enablement |
 | `modulus:discover` | Scan installed packages → register with Modulus (disabled by default) |
-| `modulus:enable {package}` | Enable + migrate + lifecycle |
+| `modulus:enable {package*}` | Enable + migrate + lifecycle, for the packages and the modules they need, dependencies first |
+| `modulus:sync` | Enable newly installed modules listed in `modulus.enable`; for `post-autoload-dump` in the host's composer.json |
 | `modulus:disable {package}` | Disable (non-destructive) |
 | `modulus:uninstall {package}` | Forget from state (non-destructive of DB) |
 | `modulus:status {package}` | Status for one package |

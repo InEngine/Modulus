@@ -37,6 +37,20 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Modules of this host
+    |--------------------------------------------------------------------------
+    |
+    | `modulus:sync` enables these once, when Composer has installed them. The
+    | order does not matter: Composer `require` says what each one needs. What
+    | is disabled afterwards stays disabled. To run it with every install, add
+    | "@php artisan modulus:sync --ansi" to post-autoload-dump in composer.json,
+    | after package:discover.
+    |
+    */
+    'enable' => [],
+
+    /*
+    |--------------------------------------------------------------------------
     | Package discovery gating
     |--------------------------------------------------------------------------
     |

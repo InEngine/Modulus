@@ -6,6 +6,9 @@ All notable changes to `Modulus` will be documented in this file.
 
 ### Added
 
+* Modules are enabled in the order they need each other. Composer `require` gives the order, so a host does not have to sort its list. `modulus:enable` takes several packages and enables what they need first; before, it stopped and named what was missing. In code: `enableAll()`, `enableOrder()`. `enable()` is as strict as before
+* `modulus:sync` enables newly installed modules that the host lists in `modulus.enable`, for `post-autoload-dump` in its composer.json. What somebody disabled stays disabled
+* `requirements()` tells what a module requires and whether each is enabled, disabled or missing; `missingPeers()` which optional modules are not installed; `dependents()` which enabled modules need another one. `Support\HostCaches` came here from Modulus UI, for hosts with a screen of their own
 * An installed module that was never switched on no longer starts. Before, it ran until the first `modulus:discover`, and could stop the app when it missed a package. **Upgrade:** a module that only ran because of this has to be enabled with `modulus:enable`
 * `modulus:outdated` and `modulus:doctor` no longer offer an older version as an update, or `[none matched]` for a branch
 * `modulus:doctor` warns about modules whose migrations end in `.php.stub`: enabling does not run them, so such a module was on without its tables
@@ -18,6 +21,7 @@ All notable changes to `Modulus` will be documented in this file.
 
 ### Fixed
 
+- Enabling a module that was not tracked yet records its version. Before, the next `modulus:discover` took it for an upgrade and ran its upgrade hooks
 - After an update of enabled modules the first command or request stopped with "Class migrator does not exist", and the migrations of the new version were then never run. A new version is applied once the app has started, and counts as applied only when its migrations went through. **Check a host that was updated before:** `php artisan migrate --path=vendor/<package>/database/migrations` runs what is missing
 - Enabling or discovering modules works on an empty database: the `migrations` table is created when it is missing (#15)
 

@@ -16,6 +16,7 @@ use InEngine\Modulus\Commands\OutdatedModulesCommand;
 use InEngine\Modulus\Commands\PublishModuleCommand;
 use InEngine\Modulus\Commands\SeedModuleCommand;
 use InEngine\Modulus\Commands\StatusModuleCommand;
+use InEngine\Modulus\Commands\SyncModulesCommand;
 use InEngine\Modulus\Commands\UninstallModuleCommand;
 use InEngine\Modulus\Commands\UpdateModulesCommand;
 use InEngine\Modulus\Commands\UpgradeModulesCommand;
@@ -78,6 +79,7 @@ class ModulusServiceProvider extends PackageServiceProvider
                 ListModulesCommand::class,
                 DiscoverModulesCommand::class,
                 EnableModuleCommand::class,
+                SyncModulesCommand::class,
                 DisableModuleCommand::class,
                 UninstallModuleCommand::class,
                 StatusModuleCommand::class,

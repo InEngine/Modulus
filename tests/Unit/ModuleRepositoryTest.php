@@ -30,8 +30,10 @@ use InEngine\Modulus\Exceptions\SeedingConfirmationRequiredException;
 use InEngine\Modulus\Exceptions\UnmetModuleDependencyException;
 use InEngine\Modulus\Facades\Modulus as ModulusFacade;
 use InEngine\Modulus\ModuleRepository;
+use InEngine\Modulus\ModuleServiceProvider;
 use InEngine\Modulus\State\FileModulusStateStore;
 use Mockery\MockInterface;
+use Spatie\LaravelPackageTools\Package;
 
 /**
  * Build a {@see ModuleRepository} over a temp {@see FileModulusStateStore} with Mockery doubles.
@@ -976,3 +978,78 @@ it('counts a new version as applied only when its migrations went through', func
         moduleRepositoryCleanup($directory, $path);
     }
 });
+
+describe('order', function () {
+    beforeEach(function () {
+        // Shop needs Cart and User, Cart needs User. Ports is a library, and Lost needs something that is not installed.
+        $requires = [
+            'acme/shop' => ['acme/cart', 'acme/user', 'acme/ports', 'inengine/modulus', 'guzzlehttp/guzzle'],
+            'acme/cart' => ['acme/user'],
+            'acme/lost' => ['acme/user', 'acme/gone'],
+        ];
+        $modules = ['acme/shop', 'acme/cart', 'acme/user', 'acme/ports', 'acme/lost'];
+        $locator = Mockery::mock(InstalledPackageLocator::class);
+        $locator->shouldReceive('isInstalled')->andReturnUsing(fn (string $package): bool => $package !== 'acme/gone');
+        $locator->shouldReceive('composerRequires')->andReturnUsing(fn (string $package): array => $requires[$package] ?? []);
+        $locator->shouldReceive('laravelProviderClasses')->andReturnUsing(fn (string $package): array => in_array($package, $modules, true) ? [OrderedModuleProvider::class] : []);
+        $locator->shouldReceive('installedPackageNames')->andReturn([...$modules, 'guzzlehttp/guzzle']);
+        $locator->shouldReceive('version')->andReturn('1.0.0');
+        $capabilities = Mockery::mock(ModuleCapabilityLocator::class);
+        $capabilities->shouldReceive('locate')->andReturnUsing(fn (string $package): ?array => ['acme/ports' => ['kind' => 'library'], 'acme/shop' => ['peers' => ['acme/user', 'acme/lost', 'acme/gone']]][$package] ?? null);
+        [$this->directory, $this->path, $this->repo, , , $this->migrator] = moduleRepositoryFixture(installedPackages: $locator, capabilityLocator: $capabilities);
+    });
+
+    afterEach(fn () => moduleRepositoryCleanup($this->directory, $this->path));
+
+    it('enables what a module needs first, whatever the order of the list', function () {
+        expect($this->repo->enableAll(['acme/shop', 'acme/user']))->toBe(['acme/user', 'acme/cart', 'acme/shop'])
+            ->and($this->repo->isEnabled('acme/shop'))->toBeTrue()
+            ->and($this->repo->enableAll(['acme/shop']))->toBe([])
+            ->and($this->repo->dependents()['acme/user'])->toEqualCanonicalizing(['acme/cart', 'acme/shop']);
+    });
+
+    it('changes nothing when a package is missing', function () {
+        expect(fn () => $this->repo->enableAll(['acme/shop', 'acme/lost']))->toThrow(UnmetModuleDependencyException::class, 'acme/gone')
+            ->and($this->repo->enabled())->toBe([]);
+    });
+
+    it('tells what a module requires, and whether it is there', function () {
+        $this->repo->enableAll(['acme/user']);
+        $this->repo->discover();
+        expect($this->repo->requirements('acme/shop'))->toBe(['acme/cart' => 'disabled', 'acme/user' => 'enabled', 'acme/ports' => 'enabled'])
+            ->and($this->repo->requirements('acme/lost'))->toBe(['acme/user' => 'enabled', 'acme/gone' => 'missing'])
+            ->and($this->repo->missingPeers('acme/shop'))->toBe(['acme/gone']);
+    });
+
+    it('enables only what is new, and leaves alone what somebody disabled', function () {
+        $this->repo->enableAll(['acme/user']);
+        $this->repo->disable('acme/user');
+
+        expect($this->repo->enableNew(['acme/cart', 'acme/user', 'acme/gone']))->toBe(['enabled' => [], 'waiting' => ['acme/cart' => ['acme/user']]])
+            ->and($this->repo->enabled())->toHaveKeys(['acme/ports'])->not->toHaveKeys(['acme/cart', 'acme/user']);
+    });
+
+    it('tries a new module again when enabling it failed', function () {
+        $ready = false;
+        $this->migrator->shouldReceive('migrate')->with('acme/cart')->twice()->andReturnUsing(function () use (&$ready): void {
+            $ready ?: throw new RuntimeException('no database');
+        });
+        expect(fn () => $this->repo->enableNew(['acme/cart']))->toThrow(RuntimeException::class);
+
+        $ready = true;
+        expect($this->repo->enableNew(['acme/cart'])['enabled'])->toBe(['acme/cart']);
+    });
+});
+
+class OrderedModuleProvider extends ModuleServiceProvider
+{
+    protected function modulusPackageName(): string
+    {
+        return 'acme/any';
+    }
+
+    public function configurePackage(Package $package): void
+    {
+        $package->name('any');
+    }
+}

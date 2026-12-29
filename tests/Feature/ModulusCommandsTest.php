@@ -162,3 +162,32 @@ it('lists capability tokens via modulus:capabilities', function () {
         ->and(ModuleCapabilities::normalize(['provides' => ['alerts.dispatch']])['provides'])
         ->toBe(['alerts.dispatch']);
 });
+
+it('enables several modules at once, and says what else was needed', function () {
+    rebindModulusForCommands(function (MockInterface $locator): void {
+        $locator->shouldReceive('composerRequires')->with('acme/shop')->andReturn(['acme/user']);
+    });
+    app(ModuleRepository::class)->register('acme/user');
+
+    $this->artisan('modulus:enable', ['package' => ['acme/shop', 'acme/other']])
+        ->expectsOutput('Enabled [acme/user], because it is needed.')->expectsOutput('Enabled [acme/shop].')->expectsOutput('Enabled [acme/other].')->assertSuccessful();
+});
+
+it('enables new modules of the host after an install, and never again what was disabled', function () {
+    rebindModulusForCommands();
+    config(['modulus.enable' => ['acme/shop']]);
+    app('migration.repository')->createRepository();
+
+    $this->artisan('modulus:sync')->expectsOutput('Enabled [acme/shop].')->assertSuccessful();
+    app(ModuleRepository::class)->disable('acme/shop');
+    $this->artisan('modulus:sync')->expectsOutput('No new modules to enable.')->assertSuccessful();
+    expect(app(ModuleRepository::class)->isEnabled('acme/shop'))->toBeFalse();
+});
+
+it('does not stop composer install on a machine without tables', function () {
+    rebindModulusForCommands();
+    config(['modulus.enable' => ['acme/shop']]);
+
+    $this->artisan('modulus:sync')->expectsOutputToContain('not migrated yet')->assertSuccessful();
+    expect(app(ModuleRepository::class)->get('acme/shop'))->toBeNull();
+});

@@ -8,30 +8,35 @@ use InEngine\Modulus\ModuleRepository;
 use Throwable;
 
 /**
- * Artisan `modulus:enable {package}` — enable a tracked module (deps, migrate, discovery sync).
+ * Artisan `modulus:enable {package*}` — enable modules and the ones they need, in that order.
  *
- * Delegates to {@see ModuleRepository::enable()}.
+ * Delegates to {@see ModuleRepository::enableAll()}.
  */
 class EnableModuleCommand extends Command
 {
     use InteractsWithModulus;
 
-    protected $signature = 'modulus:enable {package : Composer package name (e.g. inengine/alert)}';
+    protected $signature = 'modulus:enable {package* : Composer package names (e.g. inengine/alert)}';
 
-    protected $description = 'Enable a Modulus module (deps, migrate, discovery sync)';
+    protected $description = 'Enable Modulus modules, each after the ones it needs (migrate, discovery sync)';
 
-    /** Enable the given package; returns failure when dependencies are unmet or the module is missing. */
+    /** Enable the packages; returns failure when one of them or of their needs is missing. */
     public function handle(): int
     {
-        $package = (string) $this->argument('package');
+        $packages = array_values((array) $this->argument('package'));
 
         try {
-            $this->modulus()->enable($package);
+            $enabled = $this->modulus()->enableAll($packages);
         } catch (Throwable $e) {
             return $this->reportModulusException($e);
         }
 
-        $this->info("Enabled [{$package}].");
+        foreach (array_diff($enabled, $packages) as $package) {
+            $this->info("Enabled [{$package}], because it is needed.");
+        }
+        foreach ($packages as $package) {
+            $this->info("Enabled [{$package}].");
+        }
 
         return self::SUCCESS;
     }

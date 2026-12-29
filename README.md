@@ -80,7 +80,8 @@ Optional Composer I/O (require/remove/update from Artisan) is **[Modulus Compose
 ```bash
 php artisan modulus:list
 php artisan modulus:discover
-php artisan modulus:enable {package}
+php artisan modulus:enable {package*}      # and what they need, dependencies first
+php artisan modulus:sync                  # new modules listed in modulus.enable; for composer.json scripts
 php artisan modulus:disable {package}
 php artisan modulus:uninstall {package}   # non-destructive of DB; forget state
 php artisan modulus:status {package}
