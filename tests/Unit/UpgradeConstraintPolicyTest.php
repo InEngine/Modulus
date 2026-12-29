@@ -22,3 +22,7 @@ it('treats caret as acceptable under minor policy', function () {
         ->and($policy->constraintAllowsUnapprovedBumps('^1.2.3'))->toBeFalse()
         ->and($policy->constraintAllowsUnapprovedBumps('*'))->toBeTrue();
 });
+
+it('keeps the version of a branch as it is', function (string $policy, string $version) {
+    expect((new UpgradeConstraintPolicy($policy))->suggestConstraint($version))->toBe($version);
+})->with([UpgradeConstraintPolicy::PATCH, UpgradeConstraintPolicy::MINOR])->with(['dev-main', 'dev-feature/x', '1.2.x-dev']);

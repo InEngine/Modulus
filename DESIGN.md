@@ -17,12 +17,12 @@ Module runtime for InEngine: discover Composer Laravel packages that are modules
 | `ModulusStateStore` | Atomic temp-write + swap of enabled/disabled state (swappable via `modulus.store`) |
 | Repository / orchestrator | Enable, disable, uninstall, deps; list known enabled **and** disabled |
 | `ModuleDependencyGuard` | Composer `require` graph: Modulus deps must be enabled; non-Modulus deps installed-only |
-| `FilteringPackageManifest` | Read-time omit of disabled tracked packages from discovery |
+| `FilteringPackageManifest` | Read-time omit from discovery: disabled modules, and modules that were never switched on |
 | `PackageManifestInstaller` | Early `beforeBootstrapping(RegisterProviders)` rebind (host must call) |
 | Base `ModuleServiceProvider` | Register-with-Modulus; **do not boot unless enabled** (defense in depth) |
 | Lifecycle hooks | `ModuleLifecycle` on base provider; `ResolvingModuleLifecycleRunner` instantiates provider from Composer extra without Laravel-registering it |
 | `PathModulePublisher` | **Install/update** via `ModuleRepository::publish()` (modulus-composer): config + public assets by default; views/lang/inertia opt-in overrides |
-| `PathModuleMigrator` | Pending migrations from `{installPath}/database/migrations` on enable / version-bump upgrade only |
+| `PathModuleMigrator` | Pending `*.php` migrations from `{installPath}/database/migrations` on enable / version-bump upgrade only. A `.php.stub` is not run; `modulus:doctor` warns about it |
 | `ModuleSeeder` / `seed()` | Explicit only: `Modulus::seed($pkg, confirmed: true)`; skeleton seeder always requires confirmation; never on enable |
 | Lifecycle events + `ModuleStateData` | Laravel bus after enable/disable/forget/upgrade/publish/seed |
 | Contracts + DTOs (convention) | Interfaces + readonly payloads; container bindings — see `INTEGRATION.md` |

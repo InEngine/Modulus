@@ -6,12 +6,19 @@ All notable changes to `Modulus` will be documented in this file.
 
 ### Added
 
+* An installed module that was never switched on no longer starts. Before, it ran until the first `modulus:discover`, and could stop the app when it missed a package. **Upgrade:** a module that only ran because of this has to be enabled with `modulus:enable`
+* `modulus:outdated` and `modulus:doctor` no longer offer an older version as an update, or `[none matched]` for a branch
+* `modulus:doctor` warns about modules whose migrations end in `.php.stub`: enabling does not run them, so such a module was on without its tables
+* The suggested constraint for a branch such as `dev-main` is the branch itself, no longer the invalid `~dev-main`
+- AI hooks for modules: `modulusBoostTools()` adds MCP tools to Laravel Boost, `modulusAppTools()` offers read-only looks at the running site through `inengine/ai-connector`. Neither needs `laravel/mcp`
+- Boost tool `inengine-modules`: all modules with what they do, and the guideline and skills of each. Boost itself only reads packages that the host requires directly
 - `ModuleExtensionGate` for companion macros / `resolveRelationUsing` (tokens, packages, configKeys + `whenReady()`)
 - Library module kind (`kind: library`): default-enabled on register; dependency guard treats installed libraries as satisfied; `enable()` promotes Composer-required libraries; re-register heals stale disabled library state; cannot disable/forget; stay in package discovery like Modulus core (deny list)
 - Step 14 Capability Registry (in-core): persist descriptor metadata on state; `CapabilityRegistry` query API; `modulus:capabilities` Artisan; `ModuleCapabilityLocator` for disabled modules
 
 ### Fixed
 
+- After an update of enabled modules the first command or request stopped with "Class migrator does not exist", and the migrations of the new version were then never run. A new version is applied once the app has started, and counts as applied only when its migrations went through. **Check a host that was updated before:** `php artisan migrate --path=vendor/<package>/database/migrations` runs what is missing
 - Enabling or discovering modules works on an empty database: the `migrations` table is created when it is missing (#15)
 
 ## 0.1.0-beta.2 - 2026-11-20

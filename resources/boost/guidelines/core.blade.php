@@ -25,6 +25,16 @@ Prefer `InEngine\Modulus\Facades\Modulus` / `ModuleRepository` over touching the
 - Migrations on enable/upgrade; disable/forget/uninstall are non-destructive (no schema wipe).
 - Migrations must guard `Schema::hasTable` for re-enable after non-destructive uninstall.
 
+### Agnostic modules, integrator modules
+
+- An InEngine module knows no system: no names, words, roles, brands or `App\` classes of one. It offers config, contracts, events and hooks (`addFigure()`, `callAfterResolving()`, …) instead.
+- What one system needs from a module goes into an **integrator module** of that system (`{system}/{topic}`, such as `shop/shop-calendars`), never into the InEngine module and not into `app/`.
+- An integrator module requires the InEngine module, registers with its hooks, and brings the views, menu items and words of the system. It is switched on like any other module.
+- Its repository is private by default and belongs to the GitHub organization of the system, when there is one.
+- Security rules that must always hold, such as who may sign in, stay in the system itself: a module can be switched off.
+- Two InEngine modules meet through contracts and events. If a module needs a change for one system, add a general option and set it in that system.
+- Every InEngine module has `tests/AgnosticTest.php`. Every system tests that the modules it uses do not name it.
+
 ### Dependencies (Step 7)
 
 - Hard graph = package `composer.json` `require` (skip php/ext/composer-* platform keys).
@@ -68,3 +78,11 @@ Prefer `InEngine\Modulus\Facades\Modulus` / `ModuleRepository` over touching the
 - Pest + PHPStan + Pint; PHP `^8.5`, Laravel 12/13 contracts.
 - Prefer PHPDoc over inline comments.
 - Canonical plan: InEngine Documentation `Plan and Design.md`.
+
+### AI hooks
+
+- Ask the Boost tool `inengine-modules` (with `package`) for the guideline and skills of any module before you change code that uses it.
+- `modulusBoostTools()` on a module's provider returns MCP tool classes for developers; they appear in Laravel Boost. Inject what a tool needs in its constructor: Boost calls `handle()` with the request only.
+- `modulusAppTools()` returns read-only tools for the running site: `['people' => [PeopleTool::class, 'Numbers of people by role']]`. `inengine/ai-connector` offers them to assistants with a key. Give numbers, not names, and never secrets.
+- Both hold class names only. Do not require `laravel/mcp` for them: the class is loaded only where it is used.
+- Every module ships `resources/boost/guidelines/core.blade.php` and `resources/boost/skills/{module}/SKILL.md` about itself.

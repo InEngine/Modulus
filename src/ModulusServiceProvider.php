@@ -2,6 +2,8 @@
 
 namespace InEngine\Modulus;
 
+use InEngine\Modulus\Ai\Boost\ModulesTool;
+use InEngine\Modulus\Ai\ModuleTools;
 use InEngine\Modulus\Capabilities\CapabilityRegistry;
 use InEngine\Modulus\Capabilities\ModuleCapabilityLocator;
 use InEngine\Modulus\Commands\CapabilitiesCommand;
@@ -43,6 +45,7 @@ use InEngine\Modulus\Updates\ModuleUpdateNotifier;
 use InEngine\Modulus\Updates\NullModuleUpdateApplier;
 use InEngine\Modulus\Upgrades\SemverBumpClassifier;
 use InEngine\Modulus\Upgrades\UpgradeConstraintPolicy;
+use Laravel\Mcp\Server\Tool;
 use Spatie\LaravelPackageTools\Package;
 use Spatie\LaravelPackageTools\PackageServiceProvider;
 
@@ -141,6 +144,8 @@ class ModulusServiceProvider extends PackageServiceProvider
 
         $this->app->singleton(ModuleCapabilityLocator::class);
 
+        $this->app->singleton(ModuleTools::class);
+
         $this->app->singleton(CapabilityRegistry::class);
 
         $this->app->singleton(ModuleExtensionGate::class);
@@ -225,5 +230,24 @@ class ModulusServiceProvider extends PackageServiceProvider
     public function packageBooted(): void
     {
         $this->app->make(ModuleRepository::class)->validateTrackedPackages();
+
+        // After all modules, so that theirs are in.
+        $this->app->booted(fn () => $this->offerToolsToBoost());
+    }
+
+    /**
+     * Laravel Boost is a development package. Without it, this does nothing.
+     */
+    protected function offerToolsToBoost(): void
+    {
+        $config = $this->app->make('config');
+        if (! $config->has('boost') || ! class_exists(Tool::class)) {
+            return;
+        }
+        $config->set('boost.mcp.tools.include', array_values(array_unique([
+            ...(array) $config->get('boost.mcp.tools.include', []),
+            ModulesTool::class,
+            ...$this->app->make(ModuleTools::class)->development(),
+        ])));
     }
 }

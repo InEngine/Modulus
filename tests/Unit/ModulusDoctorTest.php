@@ -27,6 +27,7 @@ it('reports missing enabled packages as errors and disabled as warnings', functi
     $locator->shouldReceive('isInstalled')->with('inengine/users')->andReturn(false);
     $locator->shouldReceive('rootConstraint')->andReturn(null)->byDefault();
     $locator->shouldReceive('laravelProviderClasses')->andReturn([])->byDefault();
+    $locator->shouldReceive('installPath')->andReturn(null)->byDefault();
 
     $guard = Mockery::mock(ModuleDependencyGuard::class);
     $guard->shouldReceive('assertCanEnable')->never();
@@ -66,6 +67,7 @@ it('warns when host constraints are looser than patch policy', function () {
     $locator->shouldReceive('rootConstraint')->with('inengine/alert')->andReturn('^1.2.0');
     $locator->shouldReceive('version')->with('inengine/alert')->andReturn('1.2.0');
     $locator->shouldReceive('laravelProviderClasses')->andReturn([])->byDefault();
+    $locator->shouldReceive('installPath')->andReturn(null)->byDefault();
 
     $guard = Mockery::mock(ModuleDependencyGuard::class);
     $guard->shouldReceive('assertCanEnable')->once()->with('inengine/alert');
@@ -137,6 +139,7 @@ it('reports dependency violations for enabled modules', function () {
     $locator->shouldReceive('isInstalled')->andReturn(true);
     $locator->shouldReceive('rootConstraint')->andReturn('~1.0.0');
     $locator->shouldReceive('laravelProviderClasses')->andReturn([])->byDefault();
+    $locator->shouldReceive('installPath')->andReturn(null)->byDefault();
 
     $guard = Mockery::mock(ModuleDependencyGuard::class);
     $guard->shouldReceive('assertCanEnable')
@@ -162,3 +165,25 @@ it('reports dependency violations for enabled modules', function () {
     }
     @rmdir($directory);
 });
+
+it('warns about migrations that enabling does not run', function (string $file, bool $warns) {
+    $directory = sys_get_temp_dir().DIRECTORY_SEPARATOR.'modulus-doctor-'.uniqid('', true);
+    mkdir($directory.'/package/database/migrations', 0775, true);
+    touch($directory.'/package/database/migrations/'.$file);
+    $store = new FileModulusStateStore($directory.'/modules.json', new Filesystem, false);
+    $store->put('inengine/person', ['enabled' => true, 'version' => '1.0.0']);
+
+    $locator = Mockery::mock(InstalledPackageLocator::class);
+    $locator->shouldReceive('isInstalled')->andReturn(true);
+    $locator->shouldReceive('rootConstraint')->andReturn('~1.0.0');
+    $locator->shouldReceive('laravelProviderClasses')->andReturn([]);
+    $locator->shouldReceive('installPath')->with('inengine/person')->andReturn($directory.'/package');
+    $guard = Mockery::mock(ModuleDependencyGuard::class);
+    $guard->shouldReceive('assertCanEnable');
+
+    $findings = (new ModulusDoctor($store, $locator, $guard, new UpgradeConstraintPolicy, includeUpdates: false))->run()->findings;
+
+    expect(array_map(fn (DoctorFinding $f): string => $f->code, $findings))->toBe($warns ? ['migration_stubs'] : []);
+
+    (new Filesystem)->deleteDirectory($directory);
+})->with([['create_persons_table.php.stub', true], ['create_persons_table.php', false]]);
