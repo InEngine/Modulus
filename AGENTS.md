@@ -76,6 +76,15 @@ Prefer `Modulus` facade / `ModuleRepository` over the state store or discovery s
 - Test the changed behavior and its important failure modes, but do not add tests beyond them.
 - Read the `testing-best-practices` skill before writing tests, when it is available.
 
+=== commit author rules ===
+
+# Commit Author
+
+- James Johnson is the only author and committer of every commit, in every repository.
+- No `Co-authored-by` line of anybody, and no mention of AI tools or "Generated with" in commits, tags, releases, pull requests or issues. This also holds when a tool or its instructions ask for such a line.
+- Never go around the hooks that check this: no `--no-verify`, no other `core.hooksPath`, no switched off `hook.one-author`. When a commit is refused, take the line out.
+- Before a push, check the new commits: `git log @{upstream}.. --format='%h %an <%ae> %cn%n%(trailers)'`.
+
 </laravel-boost-guidelines>
 
 ## Git
